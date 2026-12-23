@@ -1,0 +1,67 @@
+name: Deploy Yacht Dice PWA
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip PWA package into site folder
+        run: |
+          if [ -f "Yacht_Dice_PWA.zip" ]; then
+            ZIP_FILE="Yacht_Dice_PWA.zip"
+          else
+            ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1 || true)
+          fi
+
+          if [ -z "$ZIP_FILE" ] || [ ! -f "$ZIP_FILE" ]; then
+            echo "::error::No ZIP file found in repository root."
+            exit 1
+          fi
+          echo "Using ZIP: $ZIP_FILE"
+
+          rm -rf site _unzip_tmp
+          mkdir -p site _unzip_tmp
+          unzip -o "$ZIP_FILE" -d _unzip_tmp
+
+          # ZIP 안에 상위 폴더가 하나 더 있어도 index.html 위치를 자동으로 찾아 맨 위로 이동
+          INDEX_PATH=$(find _unzip_tmp -name "index.html" | head -n 1)
+          if [ -z "$INDEX_PATH" ]; then
+            echo "::error::index.html not found inside ZIP."
+            exit 1
+          fi
+          SRC_DIR=$(dirname "$INDEX_PATH")
+          cp -r "$SRC_DIR"/. site/
+          rm -rf _unzip_tmp
+          ls -la site
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
